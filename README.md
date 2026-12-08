@@ -23,6 +23,8 @@ Protocols: vless, vmess, trojan, shadowsocks over tcp / ws / grpc / httpupgrade 
 
 Get the zip for your system from the [Releases](../../releases) page (xray-core is included).
 
+From source, any OS with Python 3.8+: put `xray` / `xray.exe` next to the repo and run `./run.sh` or `run.bat`.
+
 **Linux / macOS-style shell** (`linux-amd64`, `linux-arm64`; needs Python 3.8+):
 
 ```sh
@@ -30,10 +32,11 @@ unzip vpn-bench-*-linux-amd64.zip && cd vpn-bench-*-linux-amd64
 PANEL_USER=admin PANEL_PASS=change-me BIND=0.0.0.0 ./run.sh      # or just ./run.sh for local-only, no login
 ```
 
-**Windows** (`windows-amd64`; needs [Python 3.8+](https://www.python.org/downloads/)): unzip and double-click `run.bat`
-(or set `PANEL_PASS` first in a terminal). Then open <http://127.0.0.1:8765/>.
+**Windows** (`windows-amd64`; nothing to install, Python is bundled): unzip, keep `vpn-bench.exe` and `xray.exe` in the
+same folder and double-click `vpn-bench.exe`. The panel opens in your browser (<http://127.0.0.1:8765/>). Keep the black
+window open while you use it. If SmartScreen warns about an unknown publisher, choose *More info -> Run anyway*.
 
-Without `PANEL_PASS` the panel has no login and only listens on 127.0.0.1. Set `PANEL_PASS` (and `BIND=0.0.0.0`) before
+On Windows set the variables in a terminal first (`set PANEL_PASS=...`, then run the exe). Without `PANEL_PASS` the panel has no login and only listens on 127.0.0.1. Set `PANEL_PASS` (and `BIND=0.0.0.0`) before
 exposing it. Data (subscriptions, results, settings) lives in `./data`; change it with `DATA_DIR`. Port: `PORT`.
 
 ICMP ping and traceroute need raw sockets: run as root (Linux) or administrator (Windows). Without that, ping falls back

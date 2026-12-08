@@ -1,12 +1,17 @@
 """Builds release zips: vpn-bench-<version>-{linux-amd64,linux-arm64,windows-amd64}.zip into ./dist.
 
-Each zip holds the app, the launcher, docs and the matching xray-core binary (downloaded from XTLS/Xray-core).
+Linux zips hold the app, run.sh, docs and the matching xray-core binary (downloaded from XTLS/Xray-core).
+The Windows zip holds a self-contained vpn-bench.exe (Python bundled via PyInstaller, built here, needs
+`pip install pyinstaller` on a Windows machine) plus xray.exe, so nothing else has to be installed.
 Run:  python package.py
 """
 import io
 import os
 import re
+import shutil
 import stat
+import subprocess
+import sys
 import urllib.request
 import zipfile
 
@@ -19,6 +24,15 @@ TARGETS = {  # zip name -> (xray release asset, binary inside it, launcher)
 HERE = os.path.dirname(os.path.abspath(__file__))
 version = re.search(r'VERSION = "([^"]+)"', open(os.path.join(HERE, "app", "server.py"), encoding="utf-8").read()).group(1)
 os.makedirs(os.path.join(HERE, "dist"), exist_ok=True)
+
+
+def build_exe():
+    work = os.path.join(HERE, "build")
+    subprocess.check_call([sys.executable, "-m", "PyInstaller", "--onefile", "--name", "vpn-bench", "--console",
+                           "--add-data", os.path.join(HERE, "app", "static") + os.pathsep + "static",
+                           "--paths", os.path.join(HERE, "app"), "--distpath", os.path.join(work, "dist"),
+                           "--workpath", os.path.join(work, "w"), "--specpath", work, os.path.join(HERE, "app", "server.py")])
+    return os.path.join(work, "dist", "vpn-bench.exe")
 
 
 def add(z, path, arc, mode=0o644, data=None):
@@ -43,13 +57,17 @@ for name, (asset, binary, launcher) in TARGETS.items():
     with zipfile.ZipFile(out, "w") as z:
         add(z, None, f"{root}/{binary}", 0o755, xz.read(binary))
         add(z, None, f"{root}/XRAY-LICENSE", data=xz.read("LICENSE"))
-        add(z, os.path.join(HERE, launcher), f"{root}/{launcher}", 0o755)
-        for f in ("README.md", "LICENSE", ".env.example"):
+        for f in ("README.md", "LICENSE"):
             add(z, os.path.join(HERE, f), f"{root}/{f}")
-        for d, _, files in os.walk(os.path.join(HERE, "app")):
-            if "__pycache__" in d:
-                continue
-            for f in files:
-                p = os.path.join(d, f)
-                add(z, p, f"{root}/" + os.path.relpath(p, HERE).replace(os.sep, "/"))
+        if launcher == "run.bat":  # self-contained exe, no Python needed
+            add(z, build_exe(), f"{root}/vpn-bench.exe", 0o755)
+        else:
+            add(z, os.path.join(HERE, launcher), f"{root}/{launcher}", 0o755)
+            add(z, os.path.join(HERE, ".env.example"), f"{root}/.env.example")
+            for d, _, files in os.walk(os.path.join(HERE, "app")):
+                if "__pycache__" in d:
+                    continue
+                for f in files:
+                    p = os.path.join(d, f)
+                    add(z, p, f"{root}/" + os.path.relpath(p, HERE).replace(os.sep, "/"))
     print("wrote", out, round(os.path.getsize(out) / 1e6, 1), "MB")

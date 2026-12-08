@@ -10,6 +10,8 @@ import queue
 import secrets
 import socket
 import ssl
+import subprocess
+import sys
 import threading
 import time
 import unicodedata
@@ -25,7 +27,8 @@ from sublinks import fetch_subscription, parse_subscription, split_links
 VERSION = "0.5"
 MINE = "mine"  # id of the manual "My configs" collection
 MASK = "********"
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FROZEN = getattr(sys, "frozen", False)  # packaged vpn-bench.exe (PyInstaller)
+ROOT = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.environ.get("DATA_DIR") or ("/data" if os.path.isdir("/data") else os.path.join(ROOT, "data"))
 BIND = os.environ.get("BIND", "0.0.0.0")
 SUBDIR = os.path.join(DATA, "subs")
@@ -1125,6 +1128,12 @@ def start_https():
 
 
 # ---------------------------------------------------------------- http
+def restart_process():
+    if FROZEN:
+        subprocess.Popen([sys.executable], env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+    os._exit(0)
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1316,7 +1325,7 @@ class H(BaseHTTPRequestHandler):
             self._send(200, tls_upload(body.get("cert_pem", ""), body.get("key_pem", "")))
         elif path == "/api/restart":
             self._send(200, {"ok": True})
-            threading.Timer(0.6, lambda: os._exit(0)).start()  # docker's restart policy brings it back
+            threading.Timer(0.6, restart_process).start()  # docker / run.sh / run.bat bring it back; the exe relaunches itself
         elif path == "/api/start":
             self._send(200, {"id": start_run(body)})
         elif path == "/api/stop":
@@ -1370,5 +1379,8 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
     print(f"vpn-bench {VERSION} listening on {BIND}:{port} auth={'on' if (ENV_PASS or AUTH) else 'OFF'} subs={len(SUBS)} "
           f"keys={len(KEYS)} https={HTTPS_ACTIVE}", flush=True)
+    if FROZEN and BIND in ("127.0.0.1", "localhost"):
+        import webbrowser
+        threading.Timer(1.5, lambda: webbrowser.open(f"http://127.0.0.1:{port}/")).start()
     # with "keep HTTP" off, the plain port only redirects to https
     ThreadingHTTPServer((BIND, port), Redirect if HTTPS_ACTIVE and not SET["https_keep_http"] else H).serve_forever()

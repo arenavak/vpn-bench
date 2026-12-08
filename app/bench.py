@@ -6,6 +6,7 @@ import os
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -15,7 +16,8 @@ def _find_xray():
     if os.environ.get("XRAY_BIN"):
         return os.environ["XRAY_BIN"]
     here = os.path.dirname(os.path.abspath(__file__))
-    for d in (os.path.join(here, ".."), here, "/usr/local/bin"):
+    exe = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else here
+    for d in (exe, os.path.join(here, ".."), here, "/usr/local/bin"):
         for n in ("xray", "xray.exe"):
             p = os.path.join(d, n)
             if os.path.isfile(p):
