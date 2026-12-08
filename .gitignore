@@ -7,4 +7,5 @@ __pycache__/
 .env
 deploy.sh
 build.sh
+build-all.sh
 /build/

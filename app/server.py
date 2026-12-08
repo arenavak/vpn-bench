@@ -24,7 +24,7 @@ import nettools
 import tg
 from sublinks import fetch_subscription, parse_subscription, split_links
 
-VERSION = "0.5"
+VERSION = "0.6"
 MINE = "mine"  # id of the manual "My configs" collection
 MASK = "********"
 FROZEN = getattr(sys, "frozen", False)  # packaged vpn-bench.exe (PyInstaller)
@@ -64,7 +64,7 @@ DEFAULTS = {
     # https
     "https_enabled": False, "https_cert": "", "https_key": "", "https_port": 8766, "https_keep_http": True,
     # panel
-    "panel_title": "VPN Bench", "github_url": "", "about_text": "",
+    "panel_title": "VPN Bench", "github_url": "https://github.com/arenavak/vpn-bench","about_text": "",
 }
 BOUNDS = {"pings": (1, 2000), "interval": (0, 5000), "timeout": (1, 60), "workers": (1, 16), "dead_after": (1, 50),
           "dl_seconds": (2, 60), "ul_seconds": (2, 60), "streams": (1, 16), "w_loss": (0, 100), "w_lat": (0, 100),

@@ -1,7 +1,7 @@
 # Bridge-mode deployment. Secrets live in .env next to this file (copy .env.example).
 services:
   vpn-bench:
-    image: vpn-bench:0.5
+    image: vpn-bench:0.6
     build: .
     container_name: vpn-bench
     restart: unless-stopped

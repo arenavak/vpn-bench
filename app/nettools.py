@@ -302,12 +302,14 @@ def _sys_trace_job(j, tool, dst, max_hops, timeout):
     else:
         cmd = [tool, "-n", "-w", str(max(1, int(timeout))), "-m", str(max_hops), dst]
     try:
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=_NOWIN)
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=_NOWIN)
+        seen = []
         for raw in p.stdout:
             if j["stop"].is_set():
                 p.kill()
                 break
             line = raw.decode("utf-8", "replace").rstrip()
+            seen.append(line)
             m = re.match(r"\s*(\d+)\s+(.*)$", line)
             if not m:
                 continue
@@ -324,6 +326,8 @@ def _sys_trace_job(j, tool, dst, max_hops, timeout):
             if ip:
                 _POOL.submit(_fill_hop, hop)
         p.wait(timeout=5)
+        if not j["hops"] and not j["stop"].is_set():  # tool died / printed nothing parseable: say why instead of an empty "done"
+            raise RuntimeError(f"{os.path.basename(tool)} exited {p.returncode} without hops: " + " | ".join(x.strip() for x in seen if x.strip())[:160])
         for h in j["hops"]:
             for _ in range(150):
                 if h.get("info") is not None or not h["ip"]:

@@ -59,11 +59,11 @@ cp .env.example .env      # set PANEL_PASS
 docker compose up -d      # panel on :8765 (https :8766 when enabled)
 ```
 
-Prebuilt images are on the Releases page (`vpn-bench-0.5-docker-amd64.tar.gz`, `-arm64.tar.gz`), handy when the
+Prebuilt images are on the Releases page (`vpn-bench-0.6-docker-amd64.tar.gz`, `-arm64.tar.gz`), handy when the
 host cannot reach Docker Hub:
 
 ```sh
-gunzip -c vpn-bench-0.5-docker-arm64.tar.gz | docker load     # tags it vpn-bench:0.5
+gunzip -c vpn-bench-0.6-docker-arm64.tar.gz | docker load     # tags it vpn-bench:0.6
 docker compose up -d                                          # uses that image; `docker compose up -d --build` builds from source
 ```
 
@@ -75,6 +75,18 @@ For an arm64 image: `docker buildx build --platform linux/arm64 -t vpn-bench .`
 ```sh
 python package.py         # -> dist/vpn-bench-<version>-{linux-amd64,linux-arm64,windows-amd64}.zip
 ```
+
+## Smoke test
+
+With a panel running (any platform, container included), check the whole surface (panel, ping, traceroute, DNS,
+configs, API keys):
+
+```sh
+python smoke_test.py http://127.0.0.1:8765 [user:pass]
+```
+
+Windows has no raw-socket traceroute, so it shows the system `tracert` (ICMP only) and the UDP/TCP methods fall back
+to it. Behind some NATs (e.g. Docker on WSL2) a TCP traceroute is answered by the NAT itself and ends at hop 1.
 
 ## API in 30 seconds
 

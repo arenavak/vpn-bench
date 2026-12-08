@@ -292,7 +292,7 @@ function branding(){
   $("title").textContent=t;document.title=t;
   $("about-text").innerHTML=esc(SETTINGS.about_text||"").replace(/\n/g,"<br>")||
     `<b>${esc(t)}</b> tests VPN subscriptions the way a real client would: every config is started in its own xray-core instance and measured through a local HTTP relay — latency percentiles (P50/P90/P95/P99), packet loss, jitter, download and upload speed, the server's location and where the traffic really exits, and a 0–100 score. Subscriptions are saved, single configs can be re-tested any time, and an authenticated REST API lets other tools queue tests too.`;
-  $("gh").innerHTML=SETTINGS.github_url?`<a href="${esc(SETTINGS.github_url)}" target="_blank" rel="noopener">GitHub</a>`:`GitHub page: <span class="mut">coming soon</span>`;
+  $("gh").innerHTML=SETTINGS.github_url?`<a href="${esc(SETTINGS.github_url)}" target="_blank" rel="noopener">GitHub</a>`:``;
   $("ver").textContent="v"+(SETTINGS._version||"");
 }
 
@@ -343,7 +343,7 @@ const GROUPS=[
   ["loss_zero_pct","Loss % that earns 0 reliability","num"],["lat_zero_ms","P50 (ms) that earns 0 latency","num"],
   ["down_full_mbps","Download Mbps for full marks","num"],["up_full_mbps","Upload Mbps for full marks","num"]]},
  {t:"Panel",d:"",f:[
-  ["panel_title","Panel title","text"],["github_url","GitHub URL (shown in the footer)","text","Leave empty until the page exists."],
+  ["panel_title","Panel title","text"],["github_url","GitHub URL (shown in the footer)","text","Leave empty to hide the link."],
   ["about_text","About text (footer, optional)","area"]]},
 ];
 const fmtAgo=t=>t?new Date(t*1000).toLocaleString():"never";
