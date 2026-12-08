@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VPN Bench</title>
+<style>
+@font-face{font-family:"Flags";src:url(/flags.woff2) format("woff2");unicode-range:U+1F1E6-1F1FF}
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1c2330;--mut:#6b7585;--line:#e3e7ee;--acc:#2f6fed;--good:#12a15a;--warn:#d98b00;--bad:#d6364a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f131a;--card:#171c26;--fg:#e6eaf2;--mut:#8b95a7;--line:#262d3b;--acc:#5b8cff;--good:#2fcf84;--warn:#f0a928;--bad:#ff5b6e}}
+:root[data-theme="dark"]{--bg:#0f131a;--card:#171c26;--fg:#e6eaf2;--mut:#8b95a7;--line:#262d3b;--acc:#5b8cff;--good:#2fcf84;--warn:#f0a928;--bad:#ff5b6e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1600px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:12px;position:relative}
+h1{font-size:20px;margin:0}
+h2{font-size:15px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
+input[type=text],input[type=number],input[type=password],textarea,select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--fg);font:inherit}
+textarea{min-height:42px;resize:vertical}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:10px}
+.grid.wide{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+button{border:0;border-radius:7px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--acc);color:#fff}
+button.sec{background:var(--bg);color:var(--fg);border:1px solid var(--line)}
+button.stop{background:var(--bad)}
+button.mini{padding:2px 9px;font-size:12px}
+button:disabled{opacity:.4;cursor:default}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--fg)}
+.hint{font-size:11px;color:var(--mut);margin-top:2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{background:var(--bg);border-radius:8px;padding:10px}
+.tile b{display:block;font-size:20px}
+.tile span{color:var(--mut);font-size:12px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .4s}
+.tblwrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;white-space:nowrap}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+th{position:sticky;top:0;background:var(--card);cursor:pointer;color:var(--mut);font-size:12px;user-select:none}
+th.l,td.l{text-align:left}
+#tbl tr.item{cursor:pointer}
+#tbl tr.item:hover{background:var(--bg)}
+.simple th{cursor:default}.simple td,.simple th{text-align:left}
+.fl{font-family:"Flags","Segoe UI Emoji",sans-serif;font-size:16px;margin-right:4px}
+.pill{padding:1px 7px;border-radius:9px;font-size:11px;background:var(--bg);color:var(--mut)}
+.s-alive{color:var(--good)}.s-dead,.s-error{color:var(--bad)}.s-testing{color:var(--acc)}.s-untested,.s-skipped,.s-unsupported,.s-queued{color:var(--mut)}
+.g{color:var(--good)}.w{color:var(--warn)}.b{color:var(--bad)}
+.det td{text-align:left;white-space:normal;background:var(--bg)}
+.mut{color:var(--mut)}
+.score{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:1px 6px;font-weight:700;color:#fff}
+.sc-g{background:var(--good)}.sc-w{background:var(--warn)}.sc-b{background:var(--bad)}
+canvas{width:100%;max-width:700px;height:60px;display:block;margin-top:6px}
+.msg{color:var(--bad);margin-top:8px}.ok{color:var(--good);margin-top:8px}
+.two{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+/* menu */
+#menubtn{padding:7px 12px;font-size:18px;line-height:1;background:var(--card);color:var(--fg);border:1px solid var(--line)}
+#menu{display:none;position:absolute;top:44px;left:0;z-index:20;min-width:220px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 8px 28px rgba(0,0,0,.25)}
+#menu.open{display:block}
+#menu a{display:block;padding:9px 12px;border-radius:7px;color:var(--fg);text-decoration:none;cursor:pointer}
+#menu a:hover,#menu a.cur{background:var(--bg)}
+#menu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+.view{display:none}.view.cur{display:block}
+pre,code{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow-x:auto;margin:6px 0}
+.keybox{background:var(--bg);border:1px dashed var(--acc);border-radius:8px;padding:10px;margin-top:10px;word-break:break-all}
+footer{margin-top:24px;padding:16px;border-top:1px solid var(--line);color:var(--mut);font-size:13px}
+footer a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <button id="menubtn" title="Menu" aria-label="Menu">&#9776;</button>
+  <div id="menu">
+    <a data-v="tests">Tests</a>
+    <a data-v="dns">Network tools</a>
+    <a data-v="settings">Settings</a>
+    <a data-v="api">API &amp; keys</a>
+    <hr>
+    <a data-v="about">About</a>
+    <a id="themebtn">Toggle dark / light</a>
+  </div>
+  <h1 id="title">VPN Bench</h1>
+  <span class="mut" style="font-size:13px">xray-core subscription tester</span>
+</header>
+
+<!-- ============ TESTS ============ -->
+<section class="view cur" id="v-tests">
+<div class="card">
+  <label>Saved subscriptions</label>
+  <div class="row" style="margin-top:0">
+    <select id="subsel" style="flex:1;min-width:240px"></select>
+    <button class="sec" id="refresh">Refresh from URL</button>
+    <button class="sec" id="del">Delete</button>
+  </div>
+  <label style="margin-top:12px">Import a new subscription (URL, or pasted share links / base64). It is saved automatically.</label>
+  <div class="two">
+    <textarea id="newsub" placeholder="https://sub.example.com/sub/xxxx"></textarea>
+    <button id="imp">Import</button>
+  </div>
+  <label style="margin-top:12px">Or add single configs (vless:// vmess:// trojan:// ss://, one per line) to <b>★ My configs</b>. You can also copy any row with its ★ button.</label>
+  <div class="two">
+    <textarea id="newmine" placeholder="vless://uuid@host:443?type=ws&amp;security=tls#my-config"></textarea>
+    <button id="addmine" class="sec">Add to My configs</button>
+  </div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">
+    <div><label>Pings per config</label><input type="number" id="pings" min="1" max="2000"></div>
+    <div><label>Ping interval (ms)</label><input type="number" id="interval" min="0"></div>
+    <div><label>Ping timeout (s)</label><input type="number" id="timeout" min="1"></div>
+    <div><label>Parallel ping workers</label><input type="number" id="workers" min="1" max="16"></div>
+    <div><label>Speed streams</label><input type="number" id="streams" min="1" max="16"></div>
+    <div><label>Download secs</label><input type="number" id="dl_seconds" min="2"></div>
+    <div><label>Upload secs</label><input type="number" id="ul_seconds" min="2"></div>
+  </div>
+  <div class="row">
+    <label class="chk"><input type="checkbox" id="speed_down"> Download test</label>
+    <label class="chk"><input type="checkbox" id="speed_up"> Upload test</label>
+    <label class="chk" title="Telegram, YouTube, Instagram, ChatGPT, Netflix, Google"><input type="checkbox" id="app_checks"> App checks</label>
+    <label class="chk" title="Runs the same tests with no VPN first, to find the limits of this host's own connection (only when testing all configs)"><input type="checkbox" id="baseline"> Test own network first</label>
+    <button id="go">Test all configs</button>
+    <button id="halt" class="stop" disabled>Stop</button>
+    <button class="sec" id="csv">CSV</button>
+    <button class="sec" id="txt">TXT</button>
+    <button class="sec" id="json">JSON</button>
+    <span class="mut">DNS, URLs, scoring and more are in Settings.</span>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="card" id="progcard" style="display:none">
+  <div id="status"></div>
+  <div class="bar"><i id="pbar" style="width:0"></i></div>
+  <div class="tiles" id="tiles" style="margin-top:10px"></div>
+</div>
+
+<div class="card" id="basecard" style="display:none"></div>
+
+<div class="card">
+  <div class="row" style="margin:0 0 10px">
+    <input type="text" id="filter" placeholder="Filter (name, country, protocol...)" style="max-width:320px">
+    <label class="chk"><input type="checkbox" id="hidedead"> hide dead</label>
+    <span class="mut" id="geonote"></span>
+  </div>
+  <div class="tblwrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<!-- ============ DNS TOOLS ============ -->
+<section class="view" id="v-dns">
+  <div class="card">
+    <h2>DNS resolve &amp; ping</h2>
+    <div class="mut">Resolve domains through one or more DNS servers and see the answers, the lookup time, and optionally the TCP connect time to the first address. Runs from the panel's own network (not through a VPN config).</div>
+    <div class="grid wide">
+      <div style="grid-column:1/-1"><label>Domains (one per line or comma separated)</label><textarea id="dns-domains" style="min-height:90px">google.com
+telegram.org
+youtube.com
+instagram.com
+chatgpt.com</textarea></div>
+      <div><label>DNS servers</label><div id="dns-servers" class="chk" style="flex-wrap:wrap;gap:12px"></div>
+        <input type="text" id="dns-extra" placeholder="extra servers, comma separated (e.g. 9.9.9.9, 178.22.122.100)" style="margin-top:8px"></div>
+      <div><label>Record type</label><select id="dns-type"><option>A</option><option>AAAA</option></select>
+        <label class="chk" style="margin-top:12px"><input type="checkbox" id="dns-tcp" checked> TCP ping the first answer</label>
+        <label style="margin-top:8px">TCP port</label><input type="number" id="dns-port" value="443" min="1" max="65535"></div>
+    </div>
+    <div class="row"><button id="dns-go">Resolve</button><span id="dns-msg" class="mut"></span></div>
+  </div>
+  <div class="card">
+    <div class="tblwrap"><table class="simple"><thead><tr><th>Domain</th><th>Server</th><th>Status</th><th>Lookup ms</th><th>TCP ms</th><th>Answers</th></tr></thead><tbody id="dns-rows"></tbody></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Ping</h2>
+    <div class="mut">ICMP echo (or TCP connect) from the panel's own network. Gives loss, min / avg / P50 / P95 / max and jitter, and the flag of the target.</div>
+    <div class="grid wide">
+      <div style="grid-column:1/-1"><label>Host or IP</label><input type="text" id="pg-host" placeholder="example.com or 8.8.8.8"></div>
+      <div><label>Mode</label><select id="pg-mode"><option value="icmp">ICMP echo</option><option value="tcp">TCP connect</option></select></div>
+      <div><label>TCP port</label><input type="number" id="pg-port" value="443" min="1" max="65535"></div>
+      <div><label>Count</label><input type="number" id="pg-count" value="20" min="1" max="200"></div>
+      <div><label>Interval (s)</label><input type="number" id="pg-int" value="0.5" step="0.1" min="0.05" max="5"></div>
+      <div><label>Timeout (s)</label><input type="number" id="pg-to" value="2" step="0.5" min="0.3" max="10"></div>
+      <div><label>Packet size (bytes)</label><input type="number" id="pg-size" value="56" min="0" max="1400"></div>
+    </div>
+    <div class="row"><button id="pg-go">Ping</button><button id="pg-stop" class="sec" disabled>Stop</button><span id="pg-msg" class="mut"></span></div>
+    <div id="pg-out" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Traceroute</h2>
+    <div class="mut">Shows every router on the way to the target, with its latency, reverse DNS and the flag of the country it sits in. If a method is filtered somewhere, try another (TCP to port 443 usually gets furthest).</div>
+    <div class="grid wide">
+      <div style="grid-column:1/-1"><label>Host or IP</label><input type="text" id="tr-host" placeholder="example.com or 8.8.8.8"></div>
+      <div><label>Method</label><select id="tr-method"><option value="icmp">ICMP echo</option><option value="udp">UDP</option><option value="tcp">TCP SYN-less connect</option></select></div>
+      <div><label>Port (UDP base / TCP)</label><input type="number" id="tr-port" value="443" min="1" max="65535"></div>
+      <div><label>Max hops</label><input type="number" id="tr-hops" value="30" min="1" max="64"></div>
+      <div><label>Probes per hop</label><input type="number" id="tr-q" value="3" min="1" max="5"></div>
+      <div><label>Timeout per hop (s)</label><input type="number" id="tr-to" value="1.5" step="0.5" min="0.3" max="10"></div>
+    </div>
+    <div class="row"><button id="tr-go">Trace</button><button id="tr-stop" class="sec" disabled>Stop</button><span id="tr-msg" class="mut"></span></div>
+    <div class="tblwrap" style="margin-top:12px"><table class="simple"><thead><tr><th>#</th><th>Location</th><th>Address</th><th>Host / ISP</th><th>RTT ms</th><th>Probes</th></tr></thead><tbody id="tr-rows"></tbody></table></div>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section class="view" id="v-settings">
+  <div id="settings-form"></div>
+  <div class="card">
+    <h2>Security</h2>
+    <div class="grid">
+      <div><label>Current password</label><input type="password" id="pw-cur" autocomplete="current-password"></div>
+      <div><label>Username</label><input type="text" id="pw-user" autocomplete="username"></div>
+      <div><label>New password (min 6)</label><input type="password" id="pw-new" autocomplete="new-password"></div>
+    </div>
+    <div class="row"><button class="sec" id="pw-save">Change login</button></div>
+    <div class="hint">The browser will ask you to sign in again afterwards. The login is stored hashed in the data volume and overrides the one in .env.</div>
+    <div id="pw-msg"></div>
+  </div>
+  <div class="card">
+    <h2>Data</h2>
+    <div class="row" style="margin-top:0">
+      <button class="sec" id="purge">Clear all test results (keeps subscriptions)</button>
+    </div>
+  </div>
+  <div class="row" style="position:sticky;bottom:10px">
+    <button id="set-save">Save settings</button>
+    <button class="sec" id="set-reset">Reset to defaults</button>
+    <span id="set-msg"></span>
+  </div>
+</section>
+
+<!-- ============ API ============ -->
+<section class="view" id="v-api">
+  <div class="card">
+    <h2>API keys</h2>
+    <div class="mut">Outside programs call <code>/api/v1/…</code> with <code>Authorization: Bearer &lt;key&gt;</code>. Tests from the panel and from the API run one at a time, so speed results stay clean.</div>
+    <div class="row"><input type="text" id="key-label" placeholder="Label, e.g. telegram-bot" style="max-width:260px"><button id="key-new">Create key</button></div>
+    <div id="key-shown"></div>
+    <table class="simple" style="margin-top:10px"><thead><tr><th>Label</th><th>Key</th><th>Created</th><th>Last used</th><th>Jobs</th><th></th></tr></thead><tbody id="keys"></tbody></table>
+  </div>
+  <div class="card">
+    <h2>Quick reference</h2>
+    <div id="apidocs"></div>
+  </div>
+  <div class="card">
+    <h2>Recent API jobs</h2>
+    <div class="row" style="margin:0 0 8px"><button class="sec mini" id="jobs-purge">Delete finished jobs</button></div>
+    <table class="simple"><thead><tr><th>Job</th><th>Label</th><th>Key</th><th>Created</th><th>Configs</th><th>Status</th><th>Export</th></tr></thead><tbody id="jobs"></tbody></table>
+  </div>
+</section>
+
+<footer id="about">
+  <div id="about-text"></div>
+  <div style="margin-top:6px"><span id="gh"></span> · <span id="ver"></span></div>
+</footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function api(path,opt){const r=await fetch(path,opt);const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+const post=(p,b)=>api(p,{method:"POST",body:JSON.stringify(b||{})});
+let SETTINGS={};
+
+/* ---------- menu / views / theme ---------- */
+const menu=$("menu");
+$("menubtn").onclick=e=>{e.stopPropagation();menu.classList.toggle("open")};
+document.addEventListener("click",e=>{if(!menu.contains(e.target))menu.classList.remove("open")});
+document.addEventListener("keydown",e=>{if(e.key=="Escape")menu.classList.remove("open")});
+function show(v){
+  if(v=="about"){menu.classList.remove("open");$("about").scrollIntoView({behavior:"smooth"});return}
+  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("cur",s.id=="v-"+v));
+  menu.querySelectorAll("a[data-v]").forEach(a=>a.classList.toggle("cur",a.dataset.v==v));
+  menu.classList.remove("open");
+  location.hash=v;
+  if(v=="settings")renderSettings();
+  if(v=="dns")initDns();
+  if(v=="api")loadApi();
+  if(v=="tests")loadSub();
+}
+menu.querySelectorAll("a[data-v]").forEach(a=>a.onclick=()=>show(a.dataset.v));
+$("themebtn").onclick=()=>{
+  const cur=document.documentElement.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");
+  const n=cur=="dark"?"light":"dark";document.documentElement.dataset.theme=n;try{localStorage.setItem("theme",n)}catch(e){}
+  menu.classList.remove("open");
+};
+try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}
+
+/* ---------- footer / branding ---------- */
+function branding(){
+  const t=SETTINGS.panel_title||"VPN Bench";
+  $("title").textContent=t;document.title=t;
+  $("about-text").innerHTML=esc(SETTINGS.about_text||"").replace(/\n/g,"<br>")||
+    `<b>${esc(t)}</b> tests VPN subscriptions the way a real client would: every config is started in its own xray-core instance and measured through a local HTTP relay — latency percentiles (P50/P90/P95/P99), packet loss, jitter, download and upload speed, the server's location and where the traffic really exits, and a 0–100 score. Subscriptions are saved, single configs can be re-tested any time, and an authenticated REST API lets other tools queue tests too.`;
+  $("gh").innerHTML=SETTINGS.github_url?`<a href="${esc(SETTINGS.github_url)}" target="_blank" rel="noopener">GitHub</a>`:`GitHub page: <span class="mut">coming soon</span>`;
+  $("ver").textContent="v"+(SETTINGS._version||"");
+}
+
+/* ---------- settings form ---------- */
+const APPNAMES={telegram:"Telegram",youtube:"YouTube",instagram:"Instagram",chatgpt:"ChatGPT",netflix:"Netflix",google:"Google"};
+const GROUPS=[
+ {t:"Test defaults",d:"Starting values for the Tests page.",f:[
+  ["pings","Pings per config","num"],["interval","Ping interval (ms)","num"],["timeout","Ping timeout (s)","num"],
+  ["workers","Parallel ping workers","num"],["dead_after","Mark dead after N failed first pings","num","Saves time on dead configs"],
+  ["streams","Speed-test streams","num"],["dl_seconds","Download seconds","num"],["ul_seconds","Upload seconds","num"],
+  ["speed_down","Download test on","bool"],["speed_up","Upload test on","bool"],
+  ["baseline","Test the host's own network (no VPN) before \"Test all\"","bool"],
+  ["ping_url","Ping URL (HTTP relay, expects 200/204)","text"],["dl_url","Download URL","text"],["ul_url","Upload URL (POST)","text"]]},
+ {t:"Network & DNS",d:"How xray and the panel resolve names.",f:[
+  ["dns_servers","DNS servers for resolving config domains","text","Comma separated. Plain IPs (1.1.1.1, 8.8.8.8) work everywhere; xray also accepts https://1.1.1.1/dns-query. Empty = the container system resolver. xray asks these first (verified in its debug log) and falls back to the system resolver only if they fail."],
+  ["ip_version","IP version","sel",["auto","ipv4"]],
+  ["allow_insecure","Allow insecure TLS (skip certificate check)","bool"],
+  ["xray_loglevel","xray log level","sel",["none","error","warning","info","debug"]],
+  ["geo_dest","Look up destination (exit) location during tests","bool"],
+  ["geo_server","Look up server location on import","bool"]]},
+ {t:"App checks",d:"After the pings, each live config is asked to reach these services. Adds roughly 10 s per config.",f:[
+  ["app_checks","Run app checks by default","bool"],["app_targets","Apps to check","apps"]]},
+ {t:"Scheduled tests",d:"Re-tests the chosen subscriptions on a timer (one run at a time, never during a manual test). Results are saved like any other run.",f:[
+  ["sched_enabled","Enable scheduled tests","bool"],["sched_every_min","Run every (minutes)","num"],
+  ["sched_pings","Pings per config","num"],["sched_speed","Include speed tests (slower, uses bandwidth)","bool"],
+  ["sched_baseline","Also test the host's own network (alerts are suppressed when it is down)","bool"],
+  ["sched_subs","Subscriptions to test","subs"]],extra:"sched"},
+ {t:"Telegram alerts",d:"Messages are sent after scheduled runs. The bot token stays on the server and is never shown again.",f:[
+  ["tg_enabled","Send alerts to Telegram","bool"],["tg_token","Bot token (from @BotFather)","pass"],
+  ["tg_chat","Chat ID (your user or group id)","text"],
+  ["tg_proxy","Proxy for Telegram (optional)","text","Telegram is blocked in Iran. Examples: socks5://host.docker.internal:8010 (a SOCKS proxy on the Docker host) or http://host:port."],
+  ["alert_dead","Alert when a config goes down","bool"],["alert_recover","Alert when a config recovers","bool"],
+  ["alert_score_below","Alert when a score drops below (0 = off)","num"],
+  ["alert_summary","Send a summary after every scheduled run","bool"]],extra:"tg"},
+ {t:"HTTPS",d:"Serve the panel and API over TLS. Point to a certificate and key that the container can read (mount the folder in docker-compose, e.g. ./certs -> /certs) or paste them below. Changes need a panel restart.",f:[
+  ["https_enabled","Serve the panel over HTTPS","bool"],
+  ["https_cert","Certificate file (full chain), path inside the container","text","e.g. /certs/fullchain.pem"],
+  ["https_key","Private key file, path inside the container","text","e.g. /certs/privkey.pem"],
+  ["https_port","HTTPS port","num","Must be published in docker-compose.yml (default 8766)."],
+  ["https_keep_http","Keep plain HTTP on the old port (off = it redirects to HTTPS)","bool"]],extra:"https"},
+ {t:"API",d:"Public REST API under /api/v1 (keys are managed on the API page).",f:[
+  ["api_enabled","API enabled","bool"],["api_allow_speed","Allow speed tests via API","bool"],
+  ["api_max_links","Max configs per API job","num"],["api_max_pings","Max pings per config via API","num"],
+  ["api_job_ttl_hours","Keep API job results (hours)","num"]]},
+ {t:"Scoring",d:"The 0–100 score is a weighted sum; parts that were not measured are left out. Changes apply to existing results immediately.",f:[
+  ["w_loss","Weight: reliability (loss)","num"],["w_lat","Weight: latency (P50)","num"],["w_stab","Weight: stability (P95/P50)","num"],
+  ["w_down","Weight: download","num"],["w_up","Weight: upload","num"],
+  ["loss_zero_pct","Loss % that earns 0 reliability","num"],["lat_zero_ms","P50 (ms) that earns 0 latency","num"],
+  ["down_full_mbps","Download Mbps for full marks","num"],["up_full_mbps","Upload Mbps for full marks","num"]]},
+ {t:"Panel",d:"",f:[
+  ["panel_title","Panel title","text"],["github_url","GitHub URL (shown in the footer)","text","Leave empty until the page exists."],
+  ["about_text","About text (footer, optional)","area"]]},
+];
+const fmtAgo=t=>t?new Date(t*1000).toLocaleString():"never";
+function extraHtml(x){
+  const S=SETTINGS;
+  if(x=="sched"){const s=S._sched||{};
+    return `<div class="row"><button class="sec" id="sched-now">Run scheduled job now</button>
+      <span class="mut">Last run: ${fmtAgo(s.last)} · Next: ${S.sched_enabled&&s.next?fmtAgo(s.next):"—"} ${s.running?"· <b>running now</b>":""}</span></div>
+      <div class="hint">${esc(s.last_msg||"")}</div><div id="sched-msg"></div>`}
+  if(x=="tg")return `<div class="row"><button class="sec" id="tg-test">Send test message</button><span id="tg-msg"></span></div>
+      <div class="hint">The test uses the values currently typed above, even before you save.</div>`;
+  if(x=="https")return `<div class="row"><button class="sec" id="tls-check">Check certificate</button>
+      <button class="sec" id="restart">Apply &amp; restart panel</button>
+      <span class="mut">${S._https_active?"HTTPS is <b>active</b> now.":"HTTPS is not active."}</span></div><div id="tls-msg"></div>
+      <details><summary>Paste certificate and key instead of using files</summary>
+        <div class="grid wide"><div><label>Certificate (PEM, full chain)</label><textarea id="tls-cert" style="min-height:110px" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
+        <div><label>Private key (PEM)</label><textarea id="tls-keypem" style="min-height:110px" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></div></div>
+        <div class="row"><button class="sec" id="tls-up">Save pasted files and use them</button></div></details>`;
+  return "";
+}
+async function renderSettings(){
+  const subs=(await api("/api/subs")).subs;
+  let h="";
+  for(const g of GROUPS){
+    h+=`<div class="card"><h2>${g.t}</h2>${g.d?`<div class="mut">${g.d}</div>`:""}<div class="grid wide">`;
+    for(const [k,label,type,extra] of g.f){
+      const v=SETTINGS[k];
+      if(type=="bool")h+=`<div><label class="chk" style="margin-top:20px"><input type="checkbox" data-k="${k}" ${v?"checked":""}> ${label}</label></div>`;
+      else if(type=="sel")h+=`<div><label>${label}</label><select data-k="${k}">${extra.map(o=>`<option ${o==v?"selected":""}>${o}</option>`).join("")}</select></div>`;
+      else if(type=="area")h+=`<div style="grid-column:1/-1"><label>${label}</label><textarea data-k="${k}">${esc(v)}</textarea></div>`;
+      else if(type=="apps"){const on=new Set(String(v).split(","));
+        h+=`<div style="grid-column:1/-1"><label>${label}</label><div class="row" style="margin:0" data-multi="${k}">${Object.entries(APPNAMES).map(([id,n])=>`<label class="chk"><input type="checkbox" value="${id}" ${on.has(id)?"checked":""}> ${n}</label>`).join("")}</div></div>`}
+      else if(type=="subs"){const all=!v||v=="*",on=new Set(String(v).split(","));
+        h+=`<div style="grid-column:1/-1"><label>${label}</label><div class="row" style="margin:0" data-multi="${k}"><label class="chk"><input type="checkbox" value="*" ${all?"checked":""}> All subscriptions</label>${subs.map(s=>`<label class="chk"><input type="checkbox" value="${s.id}" ${!all&&on.has(s.id)?"checked":""}> ${esc(s.label)}</label>`).join("")}</div></div>`}
+      else h+=`<div><label>${label}</label><input type="${type=="num"?"number":type=="pass"?"password":"text"}" data-k="${k}" value="${esc(v)}" ${type=="pass"?'autocomplete="off"':""}>${typeof extra=="string"?`<div class="hint">${extra}</div>`:""}</div>`;
+    }
+    h+=`</div>${g.extra?extraHtml(g.extra):""}</div>`;
+  }
+  $("settings-form").innerHTML=h;
+  $("pw-user").value=SETTINGS._user||"";
+  bindExtras();
+}
+function formValues(){
+  const b={};
+  document.querySelectorAll("#settings-form [data-k]").forEach(el=>b[el.dataset.k]=el.type=="checkbox"?el.checked:el.value);
+  document.querySelectorAll("#settings-form [data-multi]").forEach(c=>{
+    const vals=[...c.querySelectorAll("input:checked")].map(i=>i.value);
+    b[c.dataset.multi]=vals.includes("*")?"*":vals.join(",");
+  });
+  return b;
+}
+const flash=(id,html,ms=6000)=>{const e=$(id);if(!e)return;e.innerHTML=html;setTimeout(()=>{if(e.innerHTML==html)e.innerHTML=""},ms)};
+function bindExtras(){
+  const on=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
+  on("sched-now",async()=>{try{await post("/api/sched/run");flash("sched-msg",'<span class="ok">Started — it waits if another test is running.</span>')}catch(e){flash("sched-msg",`<span class="b">${esc(e.message)}</span>`)}});
+  on("tg-test",async()=>{
+    const f=formValues();$("tg-msg").textContent="sending…";
+    try{const r=await post("/api/tg/test",{tg_token:f.tg_token,tg_chat:f.tg_chat,tg_proxy:f.tg_proxy});
+      flash("tg-msg",r.ok?'<span class="ok">Sent — check Telegram.</span>':`<span class="b">${esc(r.error)}</span>`,10000)}
+    catch(e){flash("tg-msg",`<span class="b">${esc(e.message)}</span>`)}
+  });
+  on("tls-check",async()=>{
+    const f=formValues();
+    try{const r=await post("/api/tls/check",{cert:f.https_cert,key:f.https_key});
+      flash("tls-msg",`<div class="ok">Certificate and key are valid${r.expires?` · expires ${esc(r.expires)}`:""}${r.names&&r.names.length?` · ${esc(r.names.join(", "))}`:""}</div>`,15000)}
+    catch(e){flash("tls-msg",`<div class="msg">${esc(e.message)}</div>`,15000)}
+  });
+  on("tls-up",async()=>{
+    try{const r=await post("/api/tls/upload",{cert_pem:$("tls-cert").value,key_pem:$("tls-keypem").value});
+      SETTINGS=await api("/api/settings");await renderSettings();
+      flash("tls-msg",`<div class="ok">Saved to the data volume and filled in above${r.expires?` · expires ${esc(r.expires)}`:""}. Tick "Serve the panel over HTTPS", Save, then restart.</div>`,20000)}
+    catch(e){flash("tls-msg",`<div class="msg">${esc(e.message)}</div>`,15000)}
+  });
+  on("restart",async()=>{
+    if(!confirm("Restart the panel now? Running tests are cancelled."))return;
+    try{await post("/api/restart")}catch(e){}
+    flash("tls-msg",'<div class="ok">Restarting… reload in a few seconds'+(SETTINGS.https_enabled?` (https port ${SETTINGS.https_port})`:"")+".</div>",20000);
+  });
+}
+$("set-save").onclick=async()=>{
+  try{SETTINGS=await post("/api/settings",formValues());branding();await renderSettings();$("set-msg").innerHTML='<span class="ok">Saved</span>'}
+  catch(e){$("set-msg").innerHTML=`<span class="b">${esc(e.message)}</span>`}
+  setTimeout(()=>$("set-msg").textContent="",4000);
+};
+$("set-reset").onclick=async()=>{if(!confirm("Reset all settings to defaults?"))return;SETTINGS=await post("/api/settings/reset");branding();renderSettings()};
+$("purge").onclick=async()=>{if(confirm("Delete every saved test result? Subscriptions stay.")){await post("/api/purge-results");$("set-msg").innerHTML='<span class="ok">Results cleared</span>'}};
+$("pw-save").onclick=async()=>{
+  try{await post("/api/password",{current:$("pw-cur").value,user:$("pw-user").value,new:$("pw-new").value});
+    $("pw-msg").innerHTML='<div class="ok">Changed. Reload to sign in with the new login.</div>'}
+  catch(e){$("pw-msg").innerHTML=`<div class="msg">${esc(e.message)}</div>`}
+};
+
+/* ---------- DNS tools ---------- */
+function initDns(){
+  const base=(SETTINGS.dns_servers||"").split(/[,;\s]+/).filter(x=>/^\d+\.\d+\.\d+\.\d+$/.test(x));
+  const opts=[["system","System resolver"],...base.map(x=>[x,x+" (settings)"]),["1.1.1.1","1.1.1.1"],["8.8.8.8","8.8.8.8"]];
+  const seen=new Set();
+  $("dns-servers").innerHTML=opts.filter(o=>!seen.has(o[0])&&seen.add(o[0])).map((o,i)=>`<label class="chk"><input type="checkbox" value="${o[0]}" ${i<2?"checked":""}> ${esc(o[1])}</label>`).join("");
+}
+$("dns-go").onclick=async()=>{
+  const servers=[...document.querySelectorAll("#dns-servers input:checked")].map(i=>i.value);
+  $("dns-extra").value.split(/[,;\s]+/).filter(Boolean).forEach(x=>servers.push(x));
+  $("dns-go").disabled=true;$("dns-msg").textContent="resolving…";
+  try{
+    const r=await post("/api/dns",{domains:$("dns-domains").value,servers,type:$("dns-type").value,tcp:$("dns-tcp").checked,port:$("dns-port").value});
+    $("dns-rows").innerHTML=r.rows.map(x=>`<tr><td>${esc(x.domain)}</td><td>${esc(x.server)}</td><td class="${x.status=="ok"?"g":"b"}">${esc(x.status)}</td><td>${x.ms??"–"}</td><td>${x.tcp_ms??"–"}</td><td><code>${esc(x.answers.join(", ")||"–")}</code></td></tr>`).join("");
+    $("dns-msg").textContent=r.rows.length+" lookups";
+  }catch(e){$("dns-msg").innerHTML=`<span class="b">${esc(e.message)}</span>`}
+  $("dns-go").disabled=false;
+};
+
+/* ---------- ping & traceroute ---------- */
+const ccFlag=cc=>cc&&/^[A-Za-z]{2}$/.test(cc)?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>0x1F1E6+c.charCodeAt(0)-65)):"";
+const locOf=i=>!i?`<span class="mut">looking up…</span>`:i.local?`<span class="mut">${esc(i.country)}</span>`:(i.cc?`<span class="fl">${ccFlag(i.cc)}</span>${esc(i.cc)} `:"")+esc([i.city,i.country].filter(Boolean).join(", ")||"unknown");
+const NT={};
+function ntRun(name,start,render,btns){
+  const [go,stp,msg]=btns;
+  $(go).disabled=true;$(stp).disabled=false;$(msg).textContent="starting…";
+  post("/api/nettool/start",start).then(r=>{
+    NT[name]=r.id;
+    const tick=async()=>{
+      if(NT[name]!==r.id)return;
+      let v;try{v=await api("/api/nettool?id="+r.id)}catch(e){$(msg).innerHTML=`<span class="b">${esc(e.message)}</span>`;$(go).disabled=false;$(stp).disabled=true;return}
+      render(v);
+      if(v.state=="running")setTimeout(tick,700);
+      else{$(go).disabled=false;$(stp).disabled=true;
+        $(msg).innerHTML=v.state=="error"?`<span class="b">${esc(v.error)}</span>`:(v.state=="stopped"?"stopped":"done")+(v.note?" · "+esc(v.note):"")}
+    };tick();
+  }).catch(e=>{$(msg).innerHTML=`<span class="b">${esc(e.message)}</span>`;$(go).disabled=false;$(stp).disabled=true});
+}
+function pgRender(v){
+  const s=v.stats||{},n=(v.samples||[]).length;
+  $("pg-msg").textContent=`${n}/${v.count} sent`;
+  const f=x=>x==null?"–":x;
+  $("pg-out").innerHTML=`<div class="row" style="margin-top:0"><b>${esc(v.target)}</b> <code>${esc(v.ip)}</code> <span>${locOf(v.info)}</span></div>
+  <div class="tblwrap"><table class="simple"><thead><tr><th>Sent</th><th>Received</th><th>Loss</th><th>Min</th><th>Avg</th><th>P50</th><th>P95</th><th>Max</th><th>Jitter</th></tr></thead>
+  <tbody><tr><td>${f(s.sent)}</td><td>${f(s.ok)}</td><td class="${s.loss>20?"b":s.loss>2?"w":"g"}">${f(s.loss)}%</td><td>${f(s.min)}</td><td>${f(s.avg)}</td><td>${f(s.p50)}</td><td>${f(s.p95)}</td><td>${f(s.max)}</td><td>${f(s.jitter)}</td></tr></tbody></table></div>
+  <div class="mut" style="margin-top:8px;word-break:break-all">${(v.samples||[]).map(x=>x==null?"<span class='b'>✕</span>":x).join(" · ")}</div>`;
+}
+function trRender(v){
+  const rows=(v.hops||[]).map(h=>{
+    const ok=h.probes.filter(p=>p.rtt!=null).map(p=>p.rtt);
+    const avg=ok.length?(ok.reduce((a,b)=>a+b,0)/ok.length).toFixed(1):"";
+    const i=h.info;
+    const loc=!h.ip?"":locOf(i);
+    const sub=!h.ip?"":esc(i&&i.ptr?i.ptr:"")+(i&&i.isp?` <span class="mut">${esc(i.isp)}</span>`:"");
+    const extra=(h.ips||[]).length>1?` <span class="mut">+${h.ips.length-1} more</span>`:"";
+    return `<tr><td>${h.ttl}</td><td>${h.ip?loc:""}</td><td>${h.ip?`<code>${esc(h.ip)}</code>${extra}`:'<span class="mut">*  no reply</span>'}${h.reached?' <span class="g">● destination</span>':""}</td><td>${sub}</td><td>${avg}</td><td class="mut">${h.probes.map(p=>p.rtt==null?"*":p.rtt+(p.note||"")).join("  ")}</td></tr>`;
+  }).join("");
+  $("tr-rows").innerHTML=rows||`<tr><td colspan="6" class="mut">waiting for the first hop…</td></tr>`;
+  $("tr-msg").innerHTML=`${esc(v.target)} → <code>${esc(v.ip)}</code> ${v.info?locOf(v.info):""} · ${(v.hops||[]).length} hops`;
+}
+$("pg-go").onclick=()=>ntRun("ping",{tool:"ping",host:$("pg-host").value,mode:$("pg-mode").value,port:$("pg-port").value,count:$("pg-count").value,interval:$("pg-int").value,timeout:$("pg-to").value,size:$("pg-size").value},pgRender,["pg-go","pg-stop","pg-msg"]);
+$("tr-go").onclick=()=>{$("tr-rows").innerHTML="";ntRun("trace",{tool:"trace",host:$("tr-host").value,method:$("tr-method").value,port:$("tr-port").value,max_hops:$("tr-hops").value,queries:$("tr-q").value,timeout:$("tr-to").value},trRender,["tr-go","tr-stop","tr-msg"])};
+$("pg-stop").onclick=()=>NT.ping&&post("/api/nettool/stop",{id:NT.ping});
+$("tr-stop").onclick=()=>NT.trace&&post("/api/nettool/stop",{id:NT.trace});
+$("tr-method").onchange=()=>{$("tr-port").value=$("tr-method").value=="tcp"?443:33434};
+["pg-host","tr-host"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key=="Enter")$(id=="pg-host"?"pg-go":"tr-go").click()}));
+
+/* ---------- API page ---------- */
+const fmtT=t=>t?new Date(t*1000).toLocaleString():"–";
+async function loadApi(){
+  const [keys,jobs]=await Promise.all([api("/api/keys"),api("/api/jobs")]);
+  $("keys").innerHTML=keys.map(k=>`<tr><td>${esc(k.label)}</td><td><code>${esc(k.prefix)}…</code></td><td>${fmtT(k.created)}</td><td>${fmtT(k.last_used)}</td><td>${k.jobs}</td><td><button class="sec mini" data-del="${k.id}">Revoke</button></td></tr>`).join("")||`<tr><td colspan="6" class="mut">No keys yet.</td></tr>`;
+  $("jobs").innerHTML=jobs.map(j=>`<tr><td><code>${j.id}</code></td><td>${esc(j.label)}</td><td>${esc(j.key)}</td><td>${fmtT(j.created)}</td><td>${j.n}</td><td>${j.status}</td><td><a href="/api/export?fmt=txt&id=${j.id}">TXT</a> · <a href="/api/export?fmt=csv&id=${j.id}">CSV</a> · <a href="/api/export?fmt=json&id=${j.id}">JSON</a></td></tr>`).join("")||`<tr><td colspan="7" class="mut">No API jobs yet.</td></tr>`;
+  const o=location.origin;
+  $("apidocs").innerHTML=`
+  <div class="mut">Base URL <code>${o}/api/v1</code>. All bodies and replies are JSON. Header: <code>Authorization: Bearer vb_…</code></div>
+  <pre>POST   /api/v1/tests            start a test job (returns 202 + job id; add "wait": 60 to block until done)
+GET    /api/v1/tests            your recent jobs
+GET    /api/v1/tests/{id}       status + results   (?samples=1 raw pings, ?format=txt|csv)
+POST   /api/v1/tests/{id}/stop  cancel
+DELETE /api/v1/tests/{id}       delete
+GET    /api/v1/health           liveness + queue</pre>
+  <div class="mut">Test one config and wait for the answer:</div>
+  <pre>curl -s ${o}/api/v1/tests -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \\
+  -d '{"links":["vless://UUID@host:443?type=ws&security=tls#my-config"],"pings":20,"speed":false,"wait":60}'</pre>
+  <div class="mut">Test a whole subscription, then poll:</div>
+  <pre>ID=$(curl -s ${o}/api/v1/tests -H "Authorization: Bearer $KEY" -d '{"subscription":"https://sub.example.com/x","pings":50}' | jq -r .id)
+curl -s ${o}/api/v1/tests/$ID -H "Authorization: Bearer $KEY"</pre>
+  <div class="mut">Body fields: <code>links</code> (list) | <code>config</code> (text/base64) | <code>subscription</code> (public URL); optional <code>pings</code>, <code>interval</code>, <code>timeout</code>, <code>workers</code>, <code>speed</code> (bool), <code>apps</code> (bool, Telegram/YouTube/… checks) or <code>speed_down</code>/<code>speed_up</code>, <code>dl_seconds</code>, <code>ul_seconds</code>, <code>label</code>, <code>wait</code> (≤120 s), <code>samples</code>. Limits come from Settings → API. Each result has ping percentiles, loss, jitter, <code>server</code> and <code>destination</code> location, download/upload Mbps and the score.</div>`;
+}
+$("keys").onclick=async e=>{const b=e.target.closest("[data-del]");if(b&&confirm("Revoke this key?")){await post("/api/keys/delete",{id:b.dataset.del});loadApi()}};
+$("key-new").onclick=async()=>{
+  const r=await post("/api/keys",{label:$("key-label").value});$("key-label").value="";
+  $("key-shown").innerHTML=`<div class="keybox">Copy it now, it is shown only once:<br><b>${esc(r.key)}</b></div>`;loadApi();
+};
+$("jobs-purge").onclick=async()=>{await post("/api/jobs/purge");loadApi()};
+
+/* ---------- tests view ---------- */
+const RUNF=["pings","interval","timeout","workers","streams","dl_seconds","ul_seconds"];
+const RUNB=["speed_down","speed_up","app_checks","baseline"];
+let sub=null,subId="",sortKey="idx",sortDir=1,open=new Set(),busy=false;
+try{subId=localStorage.getItem("subId")||""}catch(e){}
+
+const COLS=[
+ ["idx","#",r=>r.idx,"l"],["act","",r=>0,"l"],["name","Name",r=>r.name,"l"],
+ ["tr","Transport",r=>`${r.proto}/${r.net}/${r.sec}`,"l"],
+ ["server","Server loc",r=>(r.server&&r.server.cc)||"~","l"],["dest","Dest loc",r=>(r.geo&&r.geo.cc)||"~","l"],
+ ["status","Status",r=>r.status,"l"],
+ ["loss","Loss%",r=>r.ping?r.ping.loss:null],["min","Min",r=>r.ping?r.ping.min:null],["p50","P50",r=>r.ping?r.ping.p50:null],
+ ["avg","Avg",r=>r.ping?r.ping.avg:null],["p90","P90",r=>r.ping?r.ping.p90:null],["p95","P95",r=>r.ping?r.ping.p95:null],
+ ["p99","P99",r=>r.ping?r.ping.p99:null],["max","Max",r=>r.ping?r.ping.max:null],["jitter","Jitter",r=>r.ping?r.ping.jitter:null],
+ ["down","↓ Mbps",r=>r.down??null],["up","↑ Mbps",r=>r.up??null],["apps","Apps",r=>r.apps?Object.values(r.apps).filter(a=>a.ok).length:null,"l"],["score","Score",r=>r.score?r.score.n:null],
+];
+$("tbl").tHead.innerHTML="<tr>"+COLS.map(c=>`<th class="${c[3]||""}" data-k="${c[0]}">${c[1]}</th>`).join("")+"</tr>";
+$("tbl").tHead.onclick=e=>{const k=e.target.dataset.k;if(!k||k=="act")return;sortDir=sortKey==k?-sortDir:1;sortKey=k;render()};
+
+const lat=v=>v==null?"–":`<span class="${v<250?"g":v<600?"w":"b"}">${v}</span>`;
+const fmtDur=s=>s<90?Math.round(s)+"s":Math.floor(s/60)+"m "+Math.round(s%60)+"s";
+const locCell=g=>g&&g.country=="Local / private"?`<span class="mut">local</span>`:g&&g.cc?`<span class="fl">${g.flag||""}</span>${esc(g.cc)}`:"–";
+const scCls=n=>n>=70?"sc-g":n>=50?"sc-w":"sc-b";
+function scoreTip(s){
+  let t=Object.entries(s.parts||{}).map(([k,v])=>`${k} ${v}`).join(", ");
+  if(s.notes&&s.notes.length)t+=(t?" | ":"")+s.notes.join(", ");
+  if(s.partial)t+=" | * ping-only (no speed test)";
+  return t;
+}
+const APPCODE={telegram:"TG",youtube:"YT",instagram:"IG",chatgpt:"AI",netflix:"NF",google:"GO"};
+function appsCell(r){
+  if(!r.apps)return "–";
+  return Object.entries(r.apps).map(([n,v])=>`<span class="pill" style="color:${v.ok?"var(--good)":"var(--bad)"}" title="${esc((APPNAMES[n]||n)+": "+(v.ok?"OK":"blocked/failed")+" ("+v.note+")")}">${APPCODE[n]||n}</span>`).join(" ");
+}
+function cell(c,r){
+  switch(c[0]){
+    case "act":return `<button class="mini" data-test="${r.key}" ${busy||r.status=="unsupported"?"disabled":""}>Test</button> `+(sub.mine?`<button class="mini sec" data-rm="${r.key}" title="Remove from My configs">✕</button>`:`<button class="mini sec" data-star="${r.key}" title="Copy to My configs">★</button>`);
+    case "apps":return appsCell(r);
+    case "name":return esc(r.name);
+    case "tr":return `<span class="pill">${esc(c[2](r))}</span>`;
+    case "server":return locCell(r.server);
+    case "dest":return locCell(r.geo&&{...r.geo,flag:r.flag});
+    case "status":return r.status=="testing"?`<span class="s-testing">${esc(r.phase||"testing")}</span>`:`<span class="s-${r.status}">${r.status}</span>`;
+    case "loss":return r.ping?`<span class="${r.ping.loss==0?"g":r.ping.loss<10?"w":"b"}">${r.ping.loss}</span>`:"–";
+    case "down":case "up":return c[2](r)==null?"–":c[2](r);
+    case "idx":return r.idx;
+    case "score":return r.score?`<span class="score ${scCls(r.score.n)}" title="${esc(scoreTip(r.score))}">${r.score.n}</span> <span class="mut">${r.score.verdict}${r.score.partial?"*":""}</span>`:"–";
+    default:return lat(c[2](r));
+  }
+}
+function sortVal(r){const c=COLS.find(c=>c[0]==sortKey);const v=c[2](r);return v==null?(sortDir>0?1e12:-1e12):v}
+
+function render(){
+  if(!sub)return;
+  const f=$("filter").value.toLowerCase(),hide=$("hidedead").checked;
+  let rows=sub.items.filter(r=>!(hide&&["dead","error","unsupported"].includes(r.status)));
+  if(f)rows=rows.filter(r=>JSON.stringify([r.name,r.proto,r.net,r.sec,r.address,r.geo&&r.geo.country,r.geo&&r.geo.cc,r.server&&r.server.country,r.server&&r.server.cc]).toLowerCase().includes(f));
+  rows.sort((a,b)=>{const x=sortVal(a),y=sortVal(b);return (x<y?-1:x>y?1:0)*sortDir});
+  let h="";
+  const place=g=>g&&(g.cc||g.country)?[g.country,g.region,g.city].filter(Boolean).join(", "):"unknown";
+  for(const r of rows){
+    h+=`<tr class="item" data-i="${r.idx}">`+COLS.map(c=>`<td class="${c[3]||""}">${cell(c,r)}</td>`).join("")+"</tr>";
+    if(open.has(r.idx)){
+      const sv=r.server||{},g=r.geo||{};
+      h+=`<tr class="det"><td colspan="${COLS.length}">
+        <b>${esc(r.address)}:${r.port}</b><br>
+        Server: ${esc(sv.ip||"?")} · ${esc(place(sv))} · ${esc(sv.isp||"")}<br>
+        Destination (exit): ${esc(g.ip||"?")} · ${esc(place(g))} · ${esc(g.isp||"")}
+        ${r.ping?`<br>${r.ping.ok}/${r.ping.sent} pings ok`:""}
+        ${sub.baseline&&sub.baseline.down&&r.down!=null?`<br>Download is ${Math.round(r.down/sub.baseline.down*100)}% of your own line (${sub.baseline.down} Mbps)`:""}
+        ${sub.baseline&&sub.baseline.up&&r.up!=null?`<br>Upload is ${Math.round(r.up/sub.baseline.up*100)}% of your own line (${sub.baseline.up} Mbps)`:""}
+        ${r.score?`<br>Score ${r.score.n} (${r.score.verdict}) — ${esc(scoreTip(r.score))}`:""}
+        ${r.apps?`<br>Apps: ${Object.entries(r.apps).map(([n,v])=>`${esc(APPNAMES[n]||n)} ${v.ok?"✔":"✘"} <span class="mut">(${esc(v.note)})</span>`).join(" · ")}`:""}
+        ${r.error?`<div class="b">${esc(r.error)}</div>`:""}
+        ${r.samples?`<canvas data-s="${r.idx}" width="700" height="60"></canvas>`:""}</td></tr>`;
+    }
+  }
+  $("tbl").tBodies[0].innerHTML=h;
+  document.querySelectorAll("canvas[data-s]").forEach(cv=>spark(cv,sub.items.find(x=>x.idx==cv.dataset.s).samples));
+}
+$("tbl").tBodies[0].onclick=e=>{
+  const b=e.target.closest("button[data-test]");
+  if(b)return startRun([b.dataset.test]);
+  const st=e.target.closest("button[data-star]");
+  if(st){post("/api/mine/copy",{sub_id:subId,keys:[st.dataset.star]}).then(r=>{$("msg").innerHTML=`<span class="ok">${r.added?"Copied to My configs":"Already in My configs"}</span>`;loadSubs(subId)}).catch(e=>$("msg").textContent=e.message);return}
+  const rm=e.target.closest("button[data-rm]");
+  if(rm){post("/api/mine/remove",{keys:[rm.dataset.rm]}).then(()=>{loadSubs(subId);loadSub()});return}
+  const tr=e.target.closest("tr.item");if(!tr)return;const i=+tr.dataset.i;open.has(i)?open.delete(i):open.add(i);render();
+};
+$("filter").oninput=render;$("hidedead").onchange=render;
+
+function spark(cv,s){
+  const x=cv.getContext("2d"),W=cv.width,H=cv.height,ok=s.filter(v=>v!=null);
+  const mx=Math.max(...ok,1);x.clearRect(0,0,W,H);const bw=W/s.length;
+  s.forEach((v,i)=>{
+    if(v==null){x.fillStyle="#d6364a";x.fillRect(i*bw,0,Math.max(bw-1,1),H);return}
+    const h=Math.max(2,v/mx*(H-4));x.fillStyle=v<250?"#2fcf84":v<600?"#f0a928":"#ff5b6e";x.fillRect(i*bw,H-h,Math.max(bw-1,1),h);
+  });
+}
+
+function renderBase(b){
+  const c=$("basecard");
+  if(!b){c.style.display="none";return}
+  c.style.display="";
+  const p=b.ping||{},g=b.geo||{};
+  const st=b.status=="testing"?`<span class="s-testing">${esc(b.phase||"testing")}</span>`:`<span class="s-${b.status}">${b.status}</span>`;
+  const T=(v,l)=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+  c.innerHTML=`<h2>Your own network, no VPN · ${st}</h2><div class="tiles">`+
+    T(g.ip?`<span class="fl">${b.flag||""}</span>${esc(g.cc||"")}`:"–",g.ip?`${esc(g.ip)} · ${esc(g.city||"")} · ${esc(g.isp||"")}`:"exit location")+
+    T(p.loss!=null?p.loss+"%":"–","loss")+T(p.p50??"–","P50 (ms)")+T(p.p95??"–","P95 (ms)")+T(p.jitter??"–","jitter (ms)")+
+    T(b.down??"–","download Mbps")+T(b.up??"–","upload Mbps")+T(b.score?b.score.n:"–","line score")+
+    (b.apps?T(Object.entries(b.apps).map(([n,v])=>`<span class="pill" style="color:${v.ok?"var(--good)":"var(--bad)"}">${APPCODE[n]||n}</span>`).join(" "),"apps reachable without VPN"):"")+
+    `</div>${b.error?`<div class="b">${esc(b.error)}</div>`:""}<div class="hint">This is the ceiling: a config can't be faster than the line it runs over, and a config that blocks something your line allows is the config's fault.</div>`;
+}
+function paint(){
+  if(!sub)return;
+  $("progcard").style.display="";
+  const run=sub.run,it=sub.items,gl=sub.global||{};
+  busy=!!gl.busy;
+  $("go").disabled=busy;$("halt").disabled=!busy;
+  $("geonote").textContent=sub.geo_pending?"looking up server locations…":"";
+  const alive=it.filter(r=>r.status=="alive"&&r.ping);
+  const tested=it.filter(r=>r.ping).length;
+  const best=[...alive].filter(r=>r.score).sort((a,b)=>b.score.n-a.score.n)[0];
+  const lowp=[...alive].sort((a,b)=>a.ping.p50-b.ping.p50)[0];
+  const fast=[...alive].filter(r=>r.down!=null).sort((a,b)=>b.down-a.down)[0];
+  const med=a=>{a=a.filter(v=>v!=null).sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:null};
+  const fl=r=>r.flag?`<span class="fl">${r.flag}</span>`:"";
+  const T=(b,s)=>`<div class="tile"><b>${b}</b><span>${s}</span></div>`;
+  $("tiles").innerHTML=
+    T(`${alive.length} / ${it.length}`,"alive / total configs")+
+    T(it.filter(r=>["dead","error"].includes(r.status)).length,"dead / failed")+
+    T(best?`${best.score.n} ${fl(best)}`:"–",best?"best score · "+esc(best.name).slice(0,26):"best score")+
+    T(lowp?`${fl(lowp)}${lowp.ping.p50} ms`:"–",lowp?"lowest P50 · "+esc(lowp.name).slice(0,24):"lowest P50")+
+    T(med(alive.map(r=>r.ping.p50))??"–","median P50 (ms)")+
+    T(med(alive.map(r=>r.ping.p95))??"–","median P95 (ms)")+
+    T(fast?`${fast.down} Mbps`:"–",fast?"top download · "+esc(fast.name).slice(0,22):"top download")+
+    T(tested+" / "+it.length,"configs tested");
+  let pc=100,lbl=gl.busy&&gl.api_job?"An API job is running — panel tests wait for it":"Idle";
+  if(run){
+    const ri=it.filter(r=>r.in_run),n=ri.length;
+    const done=ri.filter(r=>["alive","dead","error"].includes(r.status)).length;
+    const spd=ri.filter(r=>r.status=="alive"&&(r.down!=null||r.up!=null||r.error)).length;
+    const alv=ri.filter(r=>r.ping&&r.ping.ok).length;
+    const cur=ri.filter(r=>r.status=="testing").map(r=>`${esc(r.name)} (${esc(r.phase)})`).slice(0,3).join(", ");
+    if(run.state=="queued"){pc=0;lbl="Queued — waiting for the running test to finish"}
+    else if(run.state=="baseline"){pc=0;lbl="Phase 0 · testing your own network first, no VPN"+(sub.baseline?` · ${esc(sub.baseline.phase||"")}`:"")}
+    else if(run.state=="ping"){pc=n?done/n*100:0;lbl=`Phase 1/2 · ping + geo (${done}/${n})`+(cur?` · ${cur}`:"")}
+    else if(run.state=="speed"){pc=alv?spd/alv*100:100;lbl=`Phase 2/2 · speed test, one config at a time`+(cur?` · ${cur}`:"")}
+    else lbl={fetching:"Starting…",done:"Finished",stopped:"Stopped",error:"Error"}[run.state];
+    if(run.state=="ping"&&run.single)lbl="Testing "+cur;
+  }
+  renderBase(sub.baseline);
+  $("pbar").style.width=pc+"%";
+  $("status").innerHTML=`<b>${esc(sub.label)}</b> <span class="mut">· ${lbl}</span>${run&&run.message?`<div class="msg">${esc(run.message)}</div>`:""}`;
+  render();
+}
+
+function params(){const b={};RUNF.forEach(k=>b[k]=$(k).value);RUNB.forEach(k=>b[k]=$(k).checked);return b}
+async function loadSubs(select){
+  const j=await api("/api/subs");
+  if(select!=null)subId=select;
+  if(!j.subs.find(s=>s.id==subId))subId=j.subs[0]?j.subs[0].id:"";
+  $("subsel").innerHTML=j.subs.length?j.subs.map(s=>`<option value="${s.id}">${esc(s.label)} · ${s.n} configs · ${s.tested} tested · ${new Date(s.updated*1000).toLocaleString()}</option>`).join(""):`<option value="">(none yet — import one below)</option>`;
+  $("subsel").value=subId;
+  try{localStorage.setItem("subId",subId)}catch(e){}
+  if(!subId){sub=null;$("progcard").style.display="none";$("tbl").tBodies[0].innerHTML="";}
+}
+async function loadSub(){
+  if(!subId||!$("v-tests").classList.contains("cur"))return;
+  try{sub=await api("/api/sub?id="+subId);paint()}catch(e){}
+}
+async function loop(){await loadSub();setTimeout(loop,busy?1200:4000)}
+async function startRun(only){
+  $("msg").textContent="";
+  try{await post("/api/start",{...params(),sub_id:subId,only});await loadSub()}
+  catch(e){$("msg").textContent=e.message}
+}
+$("subsel").onchange=async()=>{subId=$("subsel").value;try{localStorage.setItem("subId",subId)}catch(e){}open.clear();sub=null;await loadSub()};
+$("imp").onclick=async()=>{
+  $("msg").textContent="";$("imp").disabled=true;
+  try{const r=await post("/api/import",{sub:$("newsub").value});$("newsub").value="";await loadSubs(r.id);open.clear();await loadSub()}
+  catch(e){$("msg").textContent=e.message}
+  $("imp").disabled=false;
+};
+$("refresh").onclick=async()=>{
+  if(!subId)return;$("msg").textContent="";
+  try{await post("/api/import",{id:subId});await loadSubs(subId);await loadSub()}catch(e){$("msg").textContent=e.message}
+};
+$("del").onclick=async()=>{
+  if(!subId||!confirm("Delete this saved subscription and its results?"))return;
+  try{await post("/api/delete",{id:subId});await loadSubs("");open.clear();await loadSub()}catch(e){$("msg").textContent=e.message}
+};
+$("addmine").onclick=async()=>{
+  $("msg").textContent="";
+  try{const r=await post("/api/mine/add",{text:$("newmine").value});$("newmine").value="";await loadSubs("mine");open.clear();await loadSub();$("msg").innerHTML=`<span class="ok">${r.added} config(s) added</span>`}
+  catch(e){$("msg").textContent=e.message}
+};
+$("go").onclick=()=>startRun([]);
+$("halt").onclick=()=>post("/api/stop");
+$("csv").onclick=()=>subId&&(location.href="/api/export?fmt=csv&id="+subId);
+$("txt").onclick=()=>subId&&(location.href="/api/export?fmt=txt&id="+subId);
+$("json").onclick=()=>subId&&(location.href="/api/export?fmt=json&id="+subId);
+
+(async()=>{
+  SETTINGS=await api("/api/settings");branding();
+  RUNF.forEach(k=>$(k).value=SETTINGS[k]);RUNB.forEach(k=>$(k).checked=SETTINGS[k]);
+  await loadSubs();
+  const h=location.hash.slice(1);if(["settings","api","dns"].includes(h))show(h);
+  loop();
+  setInterval(()=>{if($("v-tests").classList.contains("cur"))loadSubs(subId)},30000);
+})();
+</script>
+</body>
+</html>

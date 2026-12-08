@@ -1,0 +1,23 @@
+# Bridge-mode deployment. Secrets live in .env next to this file (copy .env.example).
+services:
+  vpn-bench:
+    image: vpn-bench:0.5
+    build: .
+    container_name: vpn-bench
+    restart: unless-stopped
+    networks: [bench]
+    cap_add: [NET_RAW]   # ICMP ping / traceroute (raw sockets); already in docker's default set
+    ports:
+      - "8765:8765"   # panel + API (http)
+      - "8766:8766"   # https, used when enabled in Settings
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # reach a proxy running on the Docker host (e.g. for Telegram)
+    environment:
+      PANEL_USER: ${PANEL_USER:-admin}
+      PANEL_PASS: ${PANEL_PASS:?set in .env}
+    volumes:
+      - ./data:/data
+      - ./certs:/certs:ro   # put fullchain.pem / privkey.pem here, then point Settings -> HTTPS at /certs/...
+networks:
+  bench:
+    driver: bridge
