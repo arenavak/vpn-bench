@@ -19,6 +19,16 @@ library, one small web panel, no dependencies to install.
 
 Protocols: vless, vmess, trojan, shadowsocks over tcp / ws / grpc / httpupgrade / xhttp / kcp, TLS and Reality.
 
+## Import a subscription
+
+1. Open the panel and choose **Tests**.
+2. Paste your subscription URL (the `https://...` link from your provider; base64 or plain lists both work) into the
+   *Subscription* box and click **Import**. You can also paste a single `vless://`, `vmess://`, `trojan://` or `ss://` link
+   (or several, one per line) under **My configs**.
+3. Every config shows up in the table. Click **Start** to test all of them, or the **Test** button on one row.
+
+Imported subscriptions are saved automatically (pick them from the dropdown, **Refresh** re-downloads the list).
+
 ## Download and run
 
 Get the zip for your system from the [Releases](../../releases) page (xray-core is included).
