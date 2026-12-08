@@ -7,7 +7,10 @@ import errno
 import ipaddress
 import os
 import random
+import re
 import select
+import shutil
+import subprocess
 import socket
 import struct
 import threading
@@ -134,8 +137,11 @@ def start_ping(body, dns):
     host = (body.get("host") or "").strip()
     ip = _target(host, dns)
     note = ""
-    if mode == "icmp" and not raw_ok():  # no root / NET_RAW: fall back instead of failing
-        mode, note = "tcp", f"ICMP needs root/administrator (or NET_RAW in Docker); used TCP connect to port {port} instead"
+    if mode == "icmp" and not raw_ok():  # no root / NET_RAW: use the system ping, else TCP
+        if shutil.which("ping"):
+            mode, note = "sys", "using the system ping command (no raw-socket permission)"
+        else:
+            mode, note = "tcp", f"ICMP needs root/administrator (or NET_RAW in Docker); used TCP connect to port {port} instead"
     j = _new_job("ping", host)
     j.update(ip=ip, mode=mode, count=count, samples=[], stats={}, info=None, note=note)
     threading.Thread(target=_ping_job, args=(j, ip, mode, count, interval, timeout, size, port), daemon=True).start()
@@ -147,12 +153,14 @@ def _ping_job(j, ip, mode, count, interval, timeout, size, port):
     try:
         ident = random.randrange(1, 65535)
         s = _raw() if mode == "icmp" else None
+        sysping = mode == "sys"
         try:
             for seq in range(1, count + 1):
                 if j["stop"].is_set():
                     break
                 t0 = time.perf_counter()
-                rtt = _icmp_once(s, ip, ident, seq, size, timeout) if s else _tcp_once(ip, port, timeout)
+                rtt = (_icmp_once(s, ip, ident, seq, size, timeout) if s else
+                       _sys_ping(ip, timeout, size) if sysping else _tcp_once(ip, port, timeout))
                 j["samples"].append(rtt)
                 j["stats"] = bench.summarize(j["samples"], len(j["samples"]))
                 rest = interval - (time.perf_counter() - t0)
@@ -190,6 +198,27 @@ def _icmp_once(s, ip, ident, seq, size, timeout):
                 return None
 
 
+_NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def _sys_ping(ip, timeout, size):
+    """One echo through the OS ping command (works without privileges). Returns ms or None."""
+    if os.name == "nt":
+        cmd = ["ping", "-n", "1", "-w", str(int(timeout * 1000)), "-l", str(size), ip]
+    else:
+        cmd = ["ping", "-c", "1", "-W", str(max(1, int(timeout))), "-s", str(size), ip]
+    try:
+        out = subprocess.run(cmd, capture_output=True, timeout=timeout + 3, creationflags=_NOWIN).stdout
+    except Exception:
+        return None
+    for line in out.decode("utf-8", "replace").splitlines():
+        if re.search(r"ttl", line, re.I):  # a real reply line (errors from routers have no TTL)
+            m = re.search(r"[=<]\s*([\d.]+)\s*ms", line, re.I)
+            if m:
+                return float(m.group(1)) if "<" not in line.split("ms")[0][-6:] else 0.5
+    return None
+
+
 def _tcp_once(ip, port, timeout):
     t0 = time.perf_counter()
     try:
@@ -210,10 +239,18 @@ def start_trace(body, dns):
     port = max(1, min(int(body.get("port") or (443 if method == "tcp" else 33434)), 65535))
     host = (body.get("host") or "").strip()
     ip = _target(host, dns)
-    if not raw_ok():
-        raise RuntimeError("traceroute needs raw sockets: run as root/administrator (Docker: NET_RAW)")
+    sys_tool = None
+    if os.name == "nt" or not raw_ok():  # Windows raw sockets never see "TTL exceeded": use tracert
+        sys_tool = shutil.which("tracert" if os.name == "nt" else "traceroute")
+        if not sys_tool:
+            raise RuntimeError("traceroute needs raw sockets: run as root/administrator (Docker: NET_RAW)")
     j = _new_job("trace", host)
-    j.update(ip=ip, method=method, hops=[], max_hops=max_hops, info=None)
+    j.update(ip=ip, method="icmp" if sys_tool else method, hops=[], max_hops=max_hops, info=None)
+    if sys_tool:
+        j["note"] = "using the system " + os.path.basename(sys_tool) + " (ICMP only)"
+        threading.Thread(target=_sys_trace_job, args=(j, sys_tool, ip, max_hops, timeout), daemon=True).start()
+        _POOL.submit(lambda: j.__setitem__("info", hop_info(ip)))
+        return j["id"]
     threading.Thread(target=_trace_job, args=(j, ip, method, max_hops, queries, timeout, port), daemon=True).start()
     _POOL.submit(lambda: j.__setitem__("info", hop_info(ip)))
     return j["id"]
@@ -253,6 +290,47 @@ def _trace_job(j, dst, method, max_hops, queries, timeout, port):
                 time.sleep(0.2)
         j["state"] = "stopped" if j["stop"].is_set() else "done"
         j["reached"] = any(h["reached"] for h in j["hops"])
+    except Exception as e:
+        j["error"], j["state"] = f"{type(e).__name__}: {e}"[:200], "error"
+
+
+def _sys_trace_job(j, tool, dst, max_hops, timeout):
+    """Parse the OS tracert/traceroute output line by line (language independent: digits, 'ms', '*', IPv4)."""
+    ip_re = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3})")
+    if os.name == "nt":
+        cmd = [tool, "-d", "-w", str(int(timeout * 1000)), "-h", str(max_hops), dst]
+    else:
+        cmd = [tool, "-n", "-w", str(max(1, int(timeout))), "-m", str(max_hops), dst]
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=_NOWIN)
+        for raw in p.stdout:
+            if j["stop"].is_set():
+                p.kill()
+                break
+            line = raw.decode("utf-8", "replace").rstrip()
+            m = re.match(r"\s*(\d+)\s+(.*)$", line)
+            if not m:
+                continue
+            ttl, rest = int(m.group(1)), m.group(2)
+            ips = ip_re.findall(rest)
+            rest_nums = ip_re.sub(" ", rest)
+            rtts = []
+            for tok in re.finditer(r"(<?\s*[\d.]+)\s*ms|(\*)", rest_nums):
+                rtts.append(None if tok.group(2) else (0.5 if "<" in tok.group(1) else float(tok.group(1).replace("<", ""))))
+            ip = ips[-1] if ips else ""
+            hop = {"ttl": ttl, "ip": ip, "info": None, "reached": ip == dst, "ips": sorted(set(ips), key=ips.index),
+                   "probes": [{"ip": ip if r is not None else "", "rtt": r} for r in rtts[:3]] or [{"ip": "", "rtt": None}]}
+            j["hops"].append(hop)
+            if ip:
+                _POOL.submit(_fill_hop, hop)
+        p.wait(timeout=5)
+        for h in j["hops"]:
+            for _ in range(150):
+                if h.get("info") is not None or not h["ip"]:
+                    break
+                time.sleep(0.2)
+        j["reached"] = any(h["reached"] for h in j["hops"])
+        j["state"] = "stopped" if j["stop"].is_set() else "done"
     except Exception as e:
         j["error"], j["state"] = f"{type(e).__name__}: {e}"[:200], "error"
 
