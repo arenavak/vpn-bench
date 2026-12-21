@@ -36,6 +36,30 @@ button:disabled{opacity:.4;cursor:default}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:10px 0 4px}
 .bar i{display:block;height:100%;background:var(--acc);transition:width .4s}
 .tblwrap{overflow-x:auto}
+.trs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 8px}
+.trs .st{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:96px}
+.trs .st b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.trs .st span{font-size:12px;color:var(--mut)}
+.trpath{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 10px;font-size:13px}
+.trpath .cc{padding:2px 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg)}
+.trpath .ar{color:var(--mut)}
+.trl{position:relative}
+.trl:before{content:"";position:absolute;left:16px;top:18px;bottom:18px;width:2px;background:var(--line)}
+.hop{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) minmax(130px,230px);gap:12px;align-items:center;padding:9px 0}
+.hop .n{position:relative;z-index:1;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--card);border:2px solid var(--acc)}
+.hop.dst .n{background:var(--good);border-color:var(--good);color:#fff}
+.hop.sil .n{border-style:dashed;border-color:var(--mut);color:var(--mut);font-size:11px}
+.hop .who{min-width:0;text-align:left}
+.hop .who .l1{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hop .who .l1 code{font-weight:400;margin-left:6px}
+.hop .who .l2{font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hop .rt{text-align:right}
+.hop .rt .ms{font-weight:700;font-variant-numeric:tabular-nums}
+.hop .rbar{height:5px;background:var(--line);border-radius:3px;margin-top:5px;overflow:hidden}
+.hop .rbar i{display:block;height:100%;border-radius:3px;transition:width .3s}
+.hop .pr{font-size:11px;color:var(--mut);margin-top:3px;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;margin-left:6px;border:1px solid currentColor;font-weight:600}
+@media(max-width:560px){.hop{grid-template-columns:30px minmax(0,1fr)}.hop .rt{grid-column:2;text-align:left}}
 table{border-collapse:collapse;width:100%;white-space:nowrap}
 th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
 th{position:sticky;top:0;background:var(--card);cursor:pointer;color:var(--mut);font-size:12px;user-select:none}
@@ -198,7 +222,7 @@ chatgpt.com</textarea></div>
       <div><label>Timeout per hop (s)</label><input type="number" id="tr-to" value="1.5" step="0.5" min="0.3" max="10"></div>
     </div>
     <div class="row"><button id="tr-go">Trace</button><button id="tr-stop" class="sec" disabled>Stop</button><span id="tr-msg" class="mut"></span></div>
-    <div class="tblwrap" style="margin-top:12px"><table class="simple"><thead><tr><th>#</th><th>Location</th><th>Address</th><th>Host / ISP</th><th>RTT ms</th><th>Probes</th></tr></thead><tbody id="tr-rows"></tbody></table></div>
+    <div id="tr-sum"></div><div id="tr-rows" class="trl"></div>
   </div>
 </section>
 
@@ -484,20 +508,45 @@ function pgRender(v){
   <div class="mut" style="margin-top:8px;word-break:break-all">${(v.samples||[]).map(x=>x==null?"<span class='b'>✕</span>":x).join(" · ")}</div>`;
 }
 function trRender(v){
-  const rows=(v.hops||[]).map(h=>{
-    const ok=h.probes.filter(p=>p.rtt!=null).map(p=>p.rtt);
-    const avg=ok.length?(ok.reduce((a,b)=>a+b,0)/ok.length).toFixed(1):"";
-    const i=h.info;
-    const loc=!h.ip?"":locOf(i);
-    const sub=!h.ip?"":esc(i&&i.ptr?i.ptr:"")+(i&&i.isp?` <span class="mut">${esc(i.isp)}</span>`:"");
-    const extra=(h.ips||[]).length>1?` <span class="mut">+${h.ips.length-1} more</span>`:"";
-    return `<tr><td>${h.ttl}</td><td>${h.ip?loc:""}</td><td>${h.ip?`<code>${esc(h.ip)}</code>${extra}`:'<span class="mut">*  no reply</span>'}${h.reached?' <span class="g">● destination</span>':""}</td><td>${sub}</td><td>${avg}</td><td class="mut">${h.probes.map(p=>p.rtt==null?"*":p.rtt+(p.note||"")).join("  ")}</td></tr>`;
-  }).join("");
-  $("tr-rows").innerHTML=rows||`<tr><td colspan="6" class="mut">waiting for the first hop…</td></tr>`;
-  $("tr-msg").innerHTML=`${esc(v.target)} → <code>${esc(v.ip)}</code> ${v.info?locOf(v.info):""} · ${(v.hops||[]).length} hops`;
+  const hops=v.hops||[],col=x=>x<60?"var(--good)":x<150?"var(--warn)":"var(--bad)";
+  const avgOf=h=>{const ok=h.probes.filter(p=>p.rtt!=null).map(p=>p.rtt);return ok.length?ok.reduce((a,b)=>a+b,0)/ok.length:null};
+  const answered=hops.filter(h=>h.ip),last=answered[answered.length-1],lastAvg=last?avgOf(last):null;
+  const maxR=Math.max(1,...hops.map(avgOf).filter(x=>x!=null));
+  const reached=hops.some(h=>h.reached),running=v.state=="running";
+  // countries the route passes through, in order, without repeats
+  const path=[];answered.forEach(h=>{const i=h.info;const k=!i?"":i.local?"local":i.cc;if(k&&(!path.length||path[path.length-1].k!=k))path.push({k,i})});
+  $("tr-sum").innerHTML=hops.length?`<div class="trs">
+    <div class="st"><b>${hops.length}</b><span>hops${running?" so far":""}</span></div>
+    <div class="st"><b>${answered.length}</b><span>answered</span></div>
+    <div class="st"><b style="color:${reached?"var(--good)":running?"var(--mut)":"var(--warn)"}">${reached?"reached":running?"tracing…":"not reached"}</b><span>destination</span></div>
+    <div class="st"><b style="color:${lastAvg!=null?col(lastAvg):"inherit"}">${lastAvg!=null?lastAvg.toFixed(1)+" ms":"–"}</b><span>${reached?"to destination":"to last reply"}</span></div></div>
+    ${path.length?`<div class="trpath">${path.map(p=>`<span class="cc">${p.k=="local"?"🏠 local":`<span class="fl">${ccFlag(p.k)}</span> ${esc(p.i.country||p.k)}`}</span>`).join('<span class="ar">→</span>')}</div>`:""}`:"";
+  let out="",prev=null,i=0;
+  while(i<hops.length){
+    const h=hops[i];
+    if(!h.ip){  // fold a run of silent hops into one row
+      let j=i;while(j+1<hops.length&&!hops[j+1].ip)j++;
+      const a=hops[i].ttl,b=hops[j].ttl,tail=j==hops.length-1&&running;
+      out+=`<div class="hop sil"><div class="n">${a==b?a:"⋯"}</div><div class="who"><div class="l1 mut">${a==b?"No reply":`Hops ${a}–${b} · no reply`}</div><div class="l2">${tail?"waiting for an answer…":"these routers don't answer the probe (filtered or hidden); traffic still passes through them"}</div></div><div class="rt"><span class="pr">${"* ".repeat(Math.min(3,hops[i].probes.length)).trim()}</span></div></div>`;
+      i=j+1;continue;
+    }
+    const av=avgOf(h),inf=h.info,lost=h.probes.filter(p=>p.rtt==null).length;
+    const jump=prev!=null&&av!=null&&av-prev>=40?`<span class="tag" style="color:var(--warn)">+${(av-prev).toFixed(0)} ms</span>`:"";
+    const host=inf&&inf.ptr?esc(inf.ptr):"",isp=inf&&inf.isp?esc(inf.isp):"";
+    const extra=(h.ips||[]).length>1?` · also ${h.ips.filter(x=>x!=h.ip).map(esc).join(", ")}`:"";
+    out+=`<div class="hop${h.reached?" dst":""}"><div class="n">${h.ttl}</div>
+      <div class="who"><div class="l1">${locOf(inf)}<code>${esc(h.ip)}</code>${h.reached?'<span class="tag" style="color:var(--good)">destination</span>':""}${jump}</div>
+      <div class="l2">${[host,isp].filter(Boolean).join(" · ")||"no reverse DNS"}${extra}</div></div>
+      <div class="rt"><span class="ms" style="color:${av!=null?col(av):"inherit"}">${av!=null?av.toFixed(1)+" ms":"–"}</span>${lost?`<span class="tag" style="color:var(--bad)">${Math.round(lost/h.probes.length*100)}% loss</span>`:""}
+      <div class="rbar"><i style="width:${av!=null?Math.max(2,av/maxR*100):0}%;background:${av!=null?col(av):"transparent"}"></i></div>
+      <div class="pr">${h.probes.map(p=>p.rtt==null?"*":p.rtt).join(" · ")}</div></div></div>`;
+    if(av!=null)prev=av;i++;
+  }
+  $("tr-rows").innerHTML=out||`<div class="mut" style="padding:10px 0">waiting for the first hop…</div>`;
+  $("tr-msg").innerHTML=`${esc(v.target)} → <code>${esc(v.ip)}</code> ${v.info?locOf(v.info):""}`;
 }
 $("pg-go").onclick=()=>ntRun("ping",{tool:"ping",host:$("pg-host").value,mode:$("pg-mode").value,port:$("pg-port").value,count:$("pg-count").value,interval:$("pg-int").value,timeout:$("pg-to").value,size:$("pg-size").value},pgRender,["pg-go","pg-stop","pg-msg"]);
-$("tr-go").onclick=()=>{$("tr-rows").innerHTML="";ntRun("trace",{tool:"trace",host:$("tr-host").value,method:$("tr-method").value,port:$("tr-port").value,max_hops:$("tr-hops").value,queries:$("tr-q").value,timeout:$("tr-to").value},trRender,["tr-go","tr-stop","tr-msg"])};
+$("tr-go").onclick=()=>{$("tr-rows").innerHTML="";$("tr-sum").innerHTML="";ntRun("trace",{tool:"trace",host:$("tr-host").value,method:$("tr-method").value,port:$("tr-port").value,max_hops:$("tr-hops").value,queries:$("tr-q").value,timeout:$("tr-to").value},trRender,["tr-go","tr-stop","tr-msg"])};
 $("pg-stop").onclick=()=>NT.ping&&post("/api/nettool/stop",{id:NT.ping});
 $("tr-stop").onclick=()=>NT.trace&&post("/api/nettool/stop",{id:NT.trace});
 $("tr-method").onchange=()=>{$("tr-port").value=$("tr-method").value=="tcp"?443:33434};

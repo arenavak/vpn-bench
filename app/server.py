@@ -24,7 +24,7 @@ import nettools
 import tg
 from sublinks import fetch_subscription, parse_subscription, split_links
 
-VERSION = "0.6"
+VERSION = "0.7"
 MINE = "mine"  # id of the manual "My configs" collection
 MASK = "********"
 FROZEN = getattr(sys, "frozen", False)  # packaged vpn-bench.exe (PyInstaller)

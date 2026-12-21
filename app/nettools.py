@@ -260,7 +260,6 @@ def _trace_job(j, dst, method, max_hops, queries, timeout, port):
     try:
         rs = _raw()
         ident = random.randrange(1, 65535)
-        silent = 0
         try:
             for ttl in range(1, max_hops + 1):
                 if j["stop"].is_set():
@@ -273,13 +272,7 @@ def _trace_job(j, dst, method, max_hops, queries, timeout, port):
                     hop["ip"] = max(set(ips), key=ips.count)
                     hop["ips"] = sorted(set(ips), key=ips.index)
                     _POOL.submit(_fill_hop, hop)
-                    silent = 0
-                else:
-                    silent += 1
                 if hop["reached"]:
-                    break
-                if silent >= 8:
-                    j["note"] = "stopped after 8 silent hops (probes are being filtered)"
                     break
         finally:
             rs.close()
@@ -386,12 +379,16 @@ def _hop(rs, hop, dst, method, ttl, queries, timeout, port, ident):
             tcp_socks = [v[2] for v in pending.values() if len(v) == 3]
             r, w, _ = select.select([rs], tcp_socks, [], min(left, 0.2))
             now = time.perf_counter()
-            for c in w:  # connect finished (open or refused) => the destination answered
+            for c in w:  # connect finished: open or refused => the destination answered
+                err = c.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
                 for k, v in list(pending.items()):
                     if len(v) == 3 and v[2] is c:
-                        v[0].update(ip=dst, rtt=round((now - v[1]) * 1000, 1))
-                        hop["reached"] = True
-                        pending.pop(k)
+                        if err in (0, errno.ECONNREFUSED):
+                            v[0].update(ip=dst, rtt=round((now - v[1]) * 1000, 1))
+                            hop["reached"] = True
+                            pending.pop(k)
+                        else:  # failed because of an ICMP error (TTL exceeded...): the raw socket names the router
+                            pending[k] = v[:2]
             if r:
                 pkt, _a = rs.recvfrom(2048)
                 x = _parse(pkt)

@@ -59,11 +59,11 @@ cp .env.example .env      # set PANEL_PASS
 docker compose up -d      # panel on :8765 (https :8766 when enabled)
 ```
 
-Prebuilt images are on the Releases page (`vpn-bench-0.6-docker-amd64.tar.gz`, `-arm64.tar.gz`), handy when the
+Prebuilt images are on the Releases page (`vpn-bench-0.7-docker-amd64.tar.gz`, `-arm64.tar.gz`), handy when the
 host cannot reach Docker Hub:
 
 ```sh
-gunzip -c vpn-bench-0.6-docker-arm64.tar.gz | docker load     # tags it vpn-bench:0.6
+gunzip -c vpn-bench-0.7-docker-arm64.tar.gz | docker load     # tags it vpn-bench:0.7
 docker compose up -d                                          # uses that image; `docker compose up -d --build` builds from source
 ```
 
